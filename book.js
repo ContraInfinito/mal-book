@@ -1,0 +1,549 @@
+// The poem book: spin it while closed, tap to open, then read page by page.
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const body = document.body;
+  const stage = $("stage"), rig = $("rig"), book = $("book");
+  const leavesEl = $("leaves"), measure = $("measure"), hint = $("hint");
+  const prevBtn = $("prevBtn"), nextBtn = $("nextBtn"), closeBtn = $("closeBtn");
+
+  // little friends that fill empty space after a poem ends (cycled in order)
+  const DECOS = ["tophat", "waving", "laughing", "pillow", "hearts-wings"];
+  const TURN_MS = 1000, FAST_MS = 650, STAGGER_MS = 110;
+  const HEART = '<svg viewBox="0 0 24 24"><use href="#heart" class="pink"/></svg>';
+
+  let state = "closed";     // closed | opening | open | closing
+  let pos = 0;              // half-page position: spread = pos >> 1, side = pos & 1 (0 left, 1 right)
+  let single = false;       // phone layout: one page at a time
+  let leaves = [];          // leaf elements
+  let turned = 0;           // how many leaves currently lie on the left
+  let poems = [];
+  let builtForWidth = 0;
+
+  /* ───────────── content ───────────── */
+
+  const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const inline = (s) => esc(s).replace(/\*(.+?)\*/g, "<em>$1</em>");
+
+  function parsePoems(text) {
+    const out = [];
+    let poem = null, stanza = [];
+    const endStanza = () => { if (poem && stanza.length) poem.stanzas.push(stanza); stanza = []; };
+    for (const raw of text.replace(/<!--[\s\S]*?-->/g, "").split(/\r?\n/)) {
+      const line = raw.trimEnd();
+      if (line.startsWith("# ")) {
+        endStanza();
+        poem = { title: line.slice(2).trim(), date: "", stanzas: [], page: 0 };
+        out.push(poem);
+      } else if (!poem) {
+        continue;
+      } else if (!poem.stanzas.length && !stanza.length && /^(date|fecha):/i.test(line)) {
+        poem.date = line.replace(/^(date|fecha):\s*/i, "");
+      } else if (!line.trim()) {
+        endStanza();
+      } else {
+        stanza.push(line.trim());
+      }
+    }
+    endStanza();
+    return out;
+  }
+
+  function paragraphs(text) {
+    return text.trim().split(/\r?\n\s*\r?\n/)
+      .map((p) => "<p>" + p.split(/\r?\n/).map(inline).join("<br>") + "</p>").join("");
+  }
+
+  async function load() {
+    const bust = "?v=" + Date.now(); // always get the newest poems after an update
+    const get = (f) => fetch(f + bust).then((r) => (r.ok ? r.text() : ""));
+    const [poemText, dedicationText] = await Promise.all([get("content/poems.md"), get("content/dedication.md")]);
+    poems = parsePoems(poemText);
+    $("dedication").innerHTML = paragraphs(dedicationText);
+    await document.fonts.ready;
+    build();
+    fitCards();
+  }
+
+  // Shrink a card's text until it fits. The size is stored as a ratio of the
+  // book width, so it stays right when the book is resized.
+  async function fitCards() {
+    for (const card of document.querySelectorAll(".card")) {
+      const img = card.querySelector("img");
+      if (img) await img.decode().catch(() => {});
+      let fit = 1;
+      card.style.setProperty("--fit", fit);
+      while (card.scrollHeight > card.clientHeight + 1 && fit > 0.55) {
+        fit -= 0.04;
+        card.style.setProperty("--fit", fit.toFixed(2));
+      }
+      if (fit < 1) card.style.setProperty("--fit", (fit - 0.04).toFixed(2)); // a little breathing room
+    }
+  }
+
+  /* ───────────── pagination ───────────── */
+  // Text is poured into an invisible page of the exact same size; whenever it
+  // overflows, the current page is saved and a fresh one started.
+
+  function paginate() {
+    measure.innerHTML = '<div class="page front"><div class="page-content"></div></div>';
+    const box = measure.querySelector(".page-content");
+    const pages = [];
+    const fits = () => box.scrollHeight <= box.clientHeight + 1;
+    const flush = (kind) => { pages.push({ kind, html: box.innerHTML }); box.innerHTML = ""; };
+    const el = (tag, cls, html = "") => {
+      const e = document.createElement(tag);
+      e.className = cls;
+      e.innerHTML = html;
+      return e;
+    };
+
+    // 1) contents, measured with placeholder numbers to learn how many pages it needs
+    const tocEntry = (i, n) =>
+      el("a", "toc-entry", `<span class="t">${inline(poems[i].title)}</span><span class="dots"></span><span class="n">${n}</span>`);
+    const tocPages = [[]];
+    box.append(el("h2", "toc-title", "índice"));
+    if (!poems.length) box.append(el("p", "toc-empty", "el primer poema viene en camino…"));
+    poems.forEach((_, i) => {
+      const e = tocEntry(i, "00");
+      box.append(e);
+      if (!fits()) { e.remove(); box.innerHTML = ""; tocPages.push([]); box.append(e); }
+      tocPages[tocPages.length - 1].push(i);
+    });
+    box.innerHTML = "";
+    tocPages.forEach(() => pages.push(null)); // reserve slots, filled in at the end
+
+    // 2) poems, flowing one after another
+    let decoN = 0;
+    const lastBottom = () => {
+      const last = box.lastElementChild;
+      return last ? last.offsetTop + last.offsetHeight : 0;
+    };
+
+    for (const poem of poems) {
+      const title = el("div", "p-title-wrap",
+        `<h2 class="p-title">${inline(poem.title)}</h2>` + (poem.date ? `<div class="p-date">${inline(poem.date)}</div>` : ""));
+      box.append(title);
+      // keep the title together with the first two lines of the poem
+      const probe = el("div", "stanza", (poem.stanzas[0] || []).slice(0, 2).map((l) => `<div class="ln">${inline(l)}</div>`).join(""));
+      box.append(probe);
+      const fitsWithLines = fits();
+      probe.remove();
+      if (!fitsWithLines && box.children.length > 1) { title.remove(); flush("poem"); box.append(title); }
+      poem.page = pages.length;
+
+      for (const lines of poem.stanzas) {
+        let st = el("div", "stanza");
+        box.append(st);
+        for (const line of lines) {
+          const ln = el("div", "ln", inline(line));
+          st.append(ln);
+          if (fits()) continue;
+          ln.remove();
+          if (!st.children.length) st.remove();
+          flush("poem");
+          st = el("div", "stanza");
+          box.append(st);
+          st.append(ln);
+        }
+      }
+
+      const end = el("div", "p-end", HEART);
+      box.append(end);
+      if (!fits()) end.remove();
+
+      // a little friend in the leftover space, if there's a real gap
+      const free = box.clientHeight - lastBottom();
+      if (free > box.clientHeight * 0.2) {
+        const img = el("img", "deco");
+        img.src = `assets/chars/${DECOS[decoN++ % DECOS.length]}.png`;
+        img.alt = "";
+        img.style.height = Math.min(free - 10, box.clientHeight * 0.36) + "px";
+        box.append(img);
+        if (!fits()) img.remove();
+        else flush("poem"); // the friend closes the page; the next poem starts fresh
+      }
+    }
+    if (box.children.length) flush("poem");
+
+    // 3) now the real contents pages, with real page numbers
+    tocPages.forEach((list, p) => {
+      box.innerHTML = "";
+      if (p === 0) box.append(el("h2", "toc-title", "índice"));
+      if (!poems.length) box.append(el("p", "toc-empty", "el primer poema viene en camino…"));
+      for (const i of list) {
+        const e = tocEntry(i, poems[i].page + 1);
+        e.dataset.goto = poems[i].page;
+        box.append(e);
+      }
+      pages[p] = { kind: "toc", html: box.innerHTML };
+    });
+
+    if (pages.length % 2) pages.push({ kind: "blank", html: "" });
+    measure.innerHTML = "";
+    return pages;
+  }
+
+  function build() {
+    const pages = paginate();
+    leavesEl.innerHTML = "";
+    leaves = [];
+    const pageHTML = (pg, k, side) => {
+      if (pg.kind === "blank")
+        return `<div class="page ${side}"><img class="blank-deco" src="assets/chars/peeking.png" alt=""></div>`;
+      const folio = pg.kind === "poem" ? `<div class="folio">${k + 1}</div>` : "";
+      return `<div class="page ${side}"><div class="page-content">${pg.html}</div>${folio}</div>`;
+    };
+    for (let i = 0; i < pages.length / 2; i++) {
+      const leaf = document.createElement("div");
+      leaf.className = "leaf";
+      leaf.innerHTML = pageHTML(pages[2 * i], 2 * i, "front") + pageHTML(pages[2 * i + 1], 2 * i + 1, "back");
+      leavesEl.append(leaf);
+      leaves.push(leaf);
+    }
+    turned = 0;
+    leaves.forEach((_, i) => setLeaf(i, false, 0));
+    book.style.setProperty("--backz", `calc(var(--d) / 2 - var(--t) - ${1 + leaves.length * 0.35}px)`);
+    builtForWidth = book.offsetWidth;
+    updateControls();
+  }
+
+  /* ───────────── turning ───────────── */
+
+  // Resting leaves: unturned ones stack downward on the right, turned ones
+  // stack upward on the left (above the open cover), so later pages lie on top.
+  const restZ = (i, isTurned) => isTurned
+    ? `calc(var(--d) / 2 + ${0.8 + i * 0.35}px)`
+    : `calc(var(--d) / 2 - var(--t) - ${0.4 + i * 0.35}px)`;
+
+  function placeLeaf(i, angle) {
+    const leaf = leaves[i];
+    leaf._angle = angle;
+    leaf.classList.toggle("is-turned", angle < -90);
+    leaf.style.setProperty("--dur", "0ms");
+    leaf.style.setProperty("--z", restZ(i, angle < -90));
+    leaf.style.setProperty("--a", angle + "deg");
+  }
+
+  // While a page moves, the real leaf is hidden and a "flipper" takes its place:
+  // the same two pages cut into STRIPS vertical strips, each hinged to the one
+  // before it. Bending every hinge a little curves the whole sheet like paper.
+  const STRIPS = 8;
+  const MAX_BEND = 7;          // degrees per hinge
+  const BEND_PER_SPEED = 0.017; // bend (deg) per deg/s of page speed
+
+  function makeFlipper(i) {
+    const leaf = leaves[i];
+    const W = leaf.offsetWidth, sw = W / STRIPS;
+    const fl = document.createElement("div");
+    fl.className = "leaf flipper";
+    const front = leaf.querySelector(".page.front").outerHTML;
+    const back = leaf.querySelector(".page.back").outerHTML;
+    let parent = fl;
+    for (let k = 0; k < STRIPS; k++) {
+      const strip = document.createElement("div");
+      strip.className = "strip";
+      strip.style.width = sw + 0.8 + "px"; // a hair of overlap hides seams
+      strip.style.left = k ? sw + "px" : "0";
+      strip.innerHTML =
+        `<div class="sf"><div class="clip" style="left:${-k * sw}px;width:${W}px">${front}</div><i class="shade"></i></div>` +
+        `<div class="sb"><div class="clip" style="left:${-(W - (k + 1) * sw)}px;width:${W}px">${back}</div><i class="shade"></i></div>`;
+      parent.append(strip);
+      parent = strip;
+    }
+    leavesEl.append(fl);
+    return fl;
+  }
+
+  // path(p) gives the page angle for progress p (0..1); the bend follows speed,
+  // so the free edge always trails behind the motion like real paper.
+  function animateLeaf(i, path, dur, zLift) {
+    const leaf = leaves[i];
+    if (leaf._cancel) leaf._cancel();
+    const fl = makeFlipper(i);
+    fl.style.setProperty("--z", `calc(var(--d) / 2 + ${1.5 + zLift}px)`);
+    leaf.style.visibility = "hidden";
+    let start = null, prevA = path(0), prevT = null, raf, done = false;
+
+    return new Promise((resolve) => {
+      const finish = () => {
+        if (done) return;
+        done = true;
+        cancelAnimationFrame(raf);
+        fl.remove();
+        leaf.style.visibility = "";
+        leaf._cancel = null;
+        placeLeaf(i, path(1));
+        resolve();
+      };
+      leaf._cancel = finish;
+      const step = (now) => {
+        if (start === null) { start = prevT = now; }
+        const p = Math.min(1, (now - start) / dur);
+        const a = path(p);
+        const dt = Math.max(1, now - prevT) / 1000;
+        const speed = (a - prevA) / dt;                 // deg per second
+        const bend = clamp(-speed * BEND_PER_SPEED, -MAX_BEND, MAX_BEND) * Math.sin(Math.PI * p) ** 0.5;
+        prevA = a; prevT = now;
+        fl.style.setProperty("--a", a + "deg");
+        fl.style.setProperty("--bend", bend + "deg");
+        // darker as the sheet stands up, lighter as it lies flat
+        fl.style.setProperty("--shade", (0.15 * Math.sin((Math.abs(a) * Math.PI) / 180)).toFixed(3));
+        if (p < 1) raf = requestAnimationFrame(step); else finish();
+      };
+      raf = requestAnimationFrame(step);
+    });
+  }
+
+  const easeInOut = (p) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
+
+  function setLeaf(i, isTurned, dur) {
+    const to = isTurned ? -180 : 0;
+    if (!dur) { placeLeaf(i, to); return; }
+    const from = leaves[i]._angle ?? 0;
+    const lift = isTurned ? i * 0.4 : (leaves.length - i) * 0.4;
+    animateLeaf(i, (p) => from + (to - from) * easeInOut(p), dur, lift);
+  }
+
+  function turnTo(n, fast) {
+    const dur = fast ? FAST_MS : TURN_MS;
+    let step = 0;
+    while (turned < n) { const i = turned++; setTimeout(() => setLeaf(i, true, dur), step++ * STAGGER_MS); }
+    while (turned > n) { const i = --turned; setTimeout(() => setLeaf(i, false, dur), step++ * STAGGER_MS); }
+    return step ? (step - 1) * STAGGER_MS + dur : 0;
+  }
+
+  // Opening flourish: the top pages get pulled up by the cover, flutter, and
+  // fall back to the right, so the book settles open on the first spread.
+  const FAN = [
+    { delay: 260, peak: 132, dur: 1500 },
+    { delay: 360, peak: 96,  dur: 1350 },
+    { delay: 450, peak: 62,  dur: 1200 },
+  ];
+  function fanPages() {
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce) return 0;
+    let end = 0;
+    FAN.slice(0, leaves.length).forEach(({ delay, peak, dur }, i) => {
+      // rise quickly with the cover, then fall back with a small settle at the end
+      const path = (p) => {
+        if (p < 0.38) return -peak * Math.sin((p / 0.38) * Math.PI / 2);
+        const q = (p - 0.38) / 0.62;
+        const fall = Math.cos(q * Math.PI / 2) ** 1.6;               // 1 -> 0
+        const settle = Math.sin(q * Math.PI * 2.2) * (1 - q) * 0.06;  // tiny bounce
+        return -peak * Math.max(0, fall) - peak * settle * (q > 0.75 ? 1 : 0);
+      };
+      setTimeout(() => animateLeaf(i, path, dur, (leaves.length - i) * 0.4), delay);
+      end = Math.max(end, delay + dur);
+    });
+    return end;
+  }
+
+  const maxPos = () => (single ? 2 * leaves.length + 1 : 2 * leaves.length);
+
+  function setPos(p, fast) {
+    p = Math.max(0, Math.min(maxPos(), p));
+    if (!single) p &= ~1;
+    pos = p;
+    const t = turnTo(p >> 1, fast);
+    layout();
+    updateControls();
+    return t;
+  }
+
+  const next = () => state === "open" && setPos(pos + (single ? 1 : 2));
+  const prev = () => state === "open" && setPos(pos - (single ? 1 : 2));
+
+  // page k is the front of leaf k/2 (right side) or the back of leaf (k-1)/2 (left side)
+  function goToPage(k) {
+    const spread = (k >> 1) + (k & 1);
+    setPos(2 * spread + (k & 1 ? 0 : 1), true);
+  }
+
+  /* ───────────── layout: where the book sits on screen ───────────── */
+
+  function layout() {
+    const W = innerWidth, H = innerHeight;
+    const w = book.offsetWidth, h = book.offsetHeight;
+    const wasSingle = single;
+    single = W < 720 || W < H;
+    if (wasSingle && !single) pos &= ~1;
+    body.classList.toggle("single", single);
+
+    let s = 1, tx = 0;
+    if (body.classList.contains("open") && !body.classList.contains("closing")) {
+      // c = which point of the spread to centre: the spine, or one page
+      let c = 0;
+      if (single) {
+        s = Math.min((0.94 * W) / w, (0.78 * H) / h);
+        c = pos & 1 ? w / 2 : -w / 2;
+      } else {
+        s = Math.min((0.86 * W) / (2 * w), (0.76 * H) / h);
+      }
+      tx = s * (w / 2 - c);
+    }
+    rig.style.setProperty("--s", s);
+    rig.style.setProperty("--tx", tx + "px");
+  }
+
+  function updateControls() {
+    prevBtn.disabled = pos <= 0;
+    nextBtn.disabled = pos >= maxPos();
+  }
+
+  function setHint() {
+    hint.innerHTML = "arrastra para girar &middot; toca para abrir";
+  }
+
+  /* ───────────── open / close ───────────── */
+
+  function open() {
+    if (state !== "closed") return;
+    state = "opening"; // the frame loop turns the book to face front, then calls reveal()
+  }
+
+  function reveal() {
+    body.classList.add("show-pages", "open");
+    pos = 0;
+    layout();
+    const fanEnd = fanPages();
+    setTimeout(() => { state = "open"; updateControls(); }, Math.max(1400, fanEnd + 50));
+  }
+
+  function close() {
+    if (state !== "open") return;
+    state = "closing";
+    const t = setPos(0, true);
+    setTimeout(() => {
+      body.classList.add("closing");
+      layout();
+      body.classList.remove("open");
+      setTimeout(() => {
+        body.classList.remove("closing", "show-pages");
+        state = "closed";
+        idleSince = performance.now();
+      }, 1500);
+    }, t + 100);
+  }
+
+  /* ───────────── input ───────────── */
+
+  const rest = { x: -8, y: -24 };
+  let rx = rest.x, ry = rest.y, vx = 0, vy = 0;
+  let dragging = false, last = null, down = null, idleSince = performance.now();
+
+  stage.addEventListener("pointerdown", (e) => {
+    if (e.target.closest(".controls")) return;
+    down = { x: e.clientX, y: e.clientY, t: performance.now(), target: e.target };
+    last = { x: e.clientX, y: e.clientY };
+    if (state === "closed") {
+      dragging = true;
+      vx = vy = 0;
+      stage.setPointerCapture(e.pointerId);
+      stage.classList.add("dragging");
+    }
+  });
+
+  stage.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    const dx = e.clientX - last.x, dy = e.clientY - last.y;
+    last = { x: e.clientX, y: e.clientY };
+    vy = dx * 0.45;
+    vx = -dy * 0.3;
+    ry += vy;
+    rx = clamp(rx + vx, -40, 40);
+  });
+
+  stage.addEventListener("pointerup", (e) => {
+    if (!down) return;
+    const dx = e.clientX - down.x, dy = e.clientY - down.y;
+    const isTap = Math.hypot(dx, dy) < 8 && performance.now() - down.t < 500;
+    if (dragging) {
+      dragging = false;
+      idleSince = performance.now();
+      stage.classList.remove("dragging");
+    }
+    if (state === "closed" && isTap && down.target.closest("#book")) open();
+    else if (state === "open") {
+      const link = down.target.closest("[data-goto]");
+      if (isTap && link) goToPage(+link.dataset.goto);
+      else if (isTap) (e.clientX > innerWidth / 2 ? next : prev)();
+      else if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) (dx < 0 ? next : prev)();
+    }
+    down = null;
+  });
+
+  stage.addEventListener("pointercancel", () => {
+    dragging = false;
+    down = null;
+    stage.classList.remove("dragging");
+  });
+
+  prevBtn.addEventListener("click", prev);
+  nextBtn.addEventListener("click", next);
+  closeBtn.addEventListener("click", close);
+
+  addEventListener("keydown", (e) => {
+    if (e.key === "ArrowRight") next();
+    else if (e.key === "ArrowLeft") prev();
+    else if (e.key === "Escape") close();
+    else if ((e.key === "Enter" || e.key === " ") && state === "closed") open();
+  });
+
+  let resizeTimer;
+  addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      // pages scale with the book, so only re-flow while closed
+      if (state === "closed" && book.offsetWidth !== builtForWidth) build();
+      layout();
+      updateControls();
+    }, 150);
+  });
+
+  /* ───────────── animation loop ───────────── */
+
+  // All easing is scaled by elapsed time, so the motion is the same speed on a
+  // 60 Hz laptop, a 120 Hz phone, or a throttled background tab.
+  let lastT = performance.now();
+  const ease = (rate, f) => 1 - Math.pow(1 - rate, f); // per-60fps-frame rate -> this frame
+
+  function frame(t) {
+    const f = Math.min(t - lastT, 250) / (1000 / 60); // frames' worth of time since last call
+    lastT = t;
+    if (state === "closed") {
+      if (!dragging) {
+        vx *= Math.pow(0.92, f); vy *= Math.pow(0.94, f);
+        ry += vy * f; rx = clamp(rx + vx * f, -40, 40);
+        if (t - idleSince > 1800 && Math.abs(vy) < 0.05) {
+          const sway = Math.sin(t / 2200) * 10;
+          rx += (rest.x - rx) * ease(0.02, f);
+          ry += (nearest(ry, rest.y + sway) - ry) * ease(0.015, f);
+        }
+      }
+    } else {
+      // opened: turn to face her and hold still
+      const ty = nearest(ry, 0);
+      rx += (0 - rx) * ease(0.12, f);
+      ry += (ty - ry) * ease(0.12, f);
+      if (state === "opening" && Math.abs(rx) < 0.6 && Math.abs(ry - ty) < 0.6) {
+        rx = 0; ry = ty;
+        state = "revealing";
+        reveal();
+      }
+    }
+    book.style.setProperty("--rx", rx + "deg");
+    book.style.setProperty("--ry", ry + "deg");
+    const facing = ((ry % 360) + 540) % 360 - 180;
+    book.style.setProperty("--sheen", 50 + facing * 0.9 + "%");
+    requestAnimationFrame(frame);
+  }
+
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  // the equivalent of `target` closest to `current`, so it never unwinds full turns
+  function nearest(current, target) { return target + Math.round((current - target) / 360) * 360; }
+
+  setHint();
+  layout();
+  load();
+  requestAnimationFrame(frame);
+})();

@@ -1,0 +1,549 @@
+:root {
+  /* palette — tools/prepare_chars.py pulls the character art toward --ink and --custard */
+  --ink: #5c3a2e;
+  --custard: #fff1a8;
+  --custard-deep: #f7d774;
+  --caramel: #c98443;
+  --caramel-deep: #a5612b;
+  --cream: #fff8e6;
+  --paper: #fffaf0;
+  --pink: #f7b8c8;
+  --mint: #d9ecc0;
+  --mint-deep: #c3dea2;
+  --plate: #fdfdf8;
+  --beret: #8e2f2c;
+  --blush: #fde5da;   /* cover sky: warm, but not the characters' yellow */
+  --frame: #1c1714;   /* near-black book outline, separates the book from the background */
+  --frame-w: 3.5px;
+  --t: max(3px, calc(var(--w) * 0.012));   /* cover board thickness */
+  --inset: calc(var(--w) * 0.018);         /* how far the covers overhang the pages */
+
+  /* book size: scales with the screen, keeps a 3:4 shape */
+  --w: min(340px, 64vw, 52vh);
+  --h: calc(var(--w) * 1.353);
+  --d: calc(var(--w) * 0.12);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--cream);
+  color: var(--ink);
+  font-family: "Mali", "Comic Sans MS", cursive;
+}
+
+/* ───────── 2D background ───────── */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  background:
+    radial-gradient(circle at 50% 46%, rgba(255, 255, 255, .75), transparent 55%),
+    radial-gradient(circle, #f5e2b3 2.2px, transparent 2.8px) 0 0 / 34px 34px,
+    radial-gradient(circle, #f5e2b3 2.2px, transparent 2.8px) 17px 17px / 34px 34px,
+    var(--cream);
+  overflow: hidden;
+}
+.backdrop::after { /* gentle caramel vignette */
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 55%, rgba(201, 132, 67, .16));
+}
+
+.doodle {
+  position: absolute;
+  width: clamp(28px, 6vw, 64px);
+  overflow: visible;
+  filter: url(#wobble);
+  animation: drift 9s ease-in-out infinite alternate;
+}
+.d1  { left: 7%;  top: 12%; width: clamp(48px, 9vw, 92px); animation-delay: -2s; }
+.d2  { left: 20%; top: 64%; animation-delay: -5s; }
+.d3  { left: 70%; top: 9%;  width: clamp(70px, 12vw, 130px); animation-duration: 14s; }
+.d4  { left: 84%; top: 36%; animation-delay: -1s; }
+.d5  { left: 82%; top: 70%; width: clamp(44px, 8vw, 84px); animation-delay: -6s; }
+.d6  { left: 88%; top: 18%; width: clamp(20px, 3.5vw, 36px); animation-delay: -3s; }
+.d7  { left: 4%;  top: 40%; width: clamp(60px, 10vw, 110px); animation-duration: 16s; animation-delay: -7s; }
+.d8  { left: 12%; top: 84%; width: clamp(20px, 3.5vw, 36px); animation-delay: -4s; }
+.d9  { left: 60%; top: 86%; animation-delay: -8s; }
+.d10 { left: 30%; top: 8%;  width: clamp(20px, 3.5vw, 34px); animation-delay: -2.5s; }
+.peek {
+  position: absolute;
+  bottom: -6px;
+  right: 6%;
+  width: clamp(70px, 11vw, 120px);
+  filter: drop-shadow(0 -2px 0 rgba(255, 255, 255, .6));
+}
+
+@keyframes drift {
+  from { transform: translateY(0) rotate(-4deg); }
+  to   { transform: translateY(-12px) rotate(4deg); }
+}
+
+/* shared SVG fills */
+.pink    { fill: var(--pink);    stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
+.yellow  { fill: var(--custard-deep); stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
+.caramel { fill: var(--caramel); stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
+.cloud   { fill: #fff;           stroke: var(--ink); stroke-width: 2.2; stroke-linejoin: round; }
+.petal   { fill: #fff;           stroke: var(--ink); stroke-width: 1.6; }
+.petal.alt { fill: var(--pink); }
+
+/* ───────── stage & 3D book ───────── */
+.stage {
+  position: relative;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  perspective: 1400px;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+.stage.dragging { cursor: grabbing; }
+
+.book {
+  position: relative;
+  width: var(--w);
+  height: var(--h);
+  transform-style: preserve-3d;
+  transform: rotateX(var(--rx, -8deg)) rotateY(var(--ry, -24deg));
+}
+
+.book-shadow {
+  position: absolute;
+  top: calc(100% + 16px);
+  left: 50%;
+  width: calc(var(--w) * 1.05);
+  height: calc(var(--w) * 0.14);
+  transform: translateX(-50%);
+  background: radial-gradient(closest-side, rgba(60, 38, 30, .38), transparent);
+  filter: blur(4px);
+  transition: width 1s ease, left 1s ease;
+}
+body.open .book-shadow { left: 0; width: calc(var(--w) * 2.1); }
+
+.face {
+  position: absolute;
+  backface-visibility: hidden;
+}
+
+.cover {
+  inset: 0;
+  overflow: hidden;
+  /* corner radius no bigger than the board thickness: the straight edge
+     strips then end inside the outline instead of poking past the curve */
+  border-radius: var(--t);
+  background:
+    linear-gradient(90deg, rgba(92, 58, 46, .14), transparent 7%),
+    var(--blush);
+}
+/* the border sits on top of the art so nothing on the cover can cover it */
+.cover::after, .spine::after, .edge::after, .board-inner::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: var(--frame-w) solid var(--frame);
+  border-radius: inherit;
+  pointer-events: none;
+}
+.front { transform: translateZ(calc(var(--d) / 2)); }
+.back  { transform: rotateY(180deg) translateZ(calc(var(--d) / 2)); }
+.back.cover { background: linear-gradient(270deg, rgba(92, 58, 46, .14), transparent 7%), var(--blush); }
+
+.scene { position: absolute; inset: 0; width: 100%; height: 100%; }
+.caramel-top { fill: var(--caramel); stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; }
+.shine { fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; opacity: .45; }
+.hill { fill: var(--mint); stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; }
+.back-hill { fill: var(--mint-deep); }
+.tuft { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; }
+.flight {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-dasharray: 2 7;
+  stroke-linecap: round;
+  opacity: .4;
+}
+
+/* character cut-outs sit IN the scene: a soft contact shadow under them,
+   and the same grain layer printed over everything */
+.char {
+  position: absolute;
+  transform: rotate(var(--r, 0deg));
+  pointer-events: none;
+}
+.char.float { animation: hover 5s ease-in-out infinite alternate; }
+/* art drawn without outlines gets one traced in the shared ink colour */
+.char.outline {
+  filter:
+    drop-shadow(1.6px 0 0 var(--ink)) drop-shadow(-1.6px 0 0 var(--ink))
+    drop-shadow(0 1.6px 0 var(--ink)) drop-shadow(0 -1.6px 0 var(--ink));
+}
+@keyframes hover {
+  from { transform: rotate(var(--r)) translateY(0); }
+  to   { transform: rotate(calc(var(--r) + 3deg)) translateY(-6px); }
+}
+.shadow-blob {
+  position: absolute;
+  height: 5%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(92, 58, 46, .32), transparent);
+}
+
+.grain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  /* no mix-blend-mode anywhere inside the book: Chrome stops depth-sorting
+     3D faces that contain blended layers, and pages then show through covers */
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .36  0 0 0 0 .23  0 0 0 0 .18  0 0 0 .28 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  opacity: .55;
+}
+
+/* moving light: JS sets --sheen from the book's angle */
+.sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(105deg,
+    transparent calc(var(--sheen, 40%) - 30%),
+    rgba(255, 255, 255, .16) var(--sheen, 40%),
+    transparent calc(var(--sheen, 40%) + 30%));
+}
+
+.spine {
+  width: var(--d);
+  height: var(--h);
+  left: calc((var(--w) - var(--d)) / 2);
+  transform: rotateY(-90deg) translateZ(calc(var(--w) / 2));
+  background: var(--caramel);
+  border-radius: var(--t);
+  overflow: hidden;
+}
+.spine-band {
+  position: absolute;
+  inset: 12% 0 auto;
+  height: 6%;
+  background: var(--custard);
+  border-block: 3px solid var(--ink);
+}
+.spine-band::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0;
+  top: 1200%;
+  height: 100%;
+  background: var(--custard);
+  border-block: 3px solid var(--ink);
+}
+.spine-heart {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 55%;
+  transform: translate(-50%, -50%);
+}
+
+/* ── cover boards: each cover has real thickness (--t), drawn as solid
+   outline-coloured strips, so from the side it reads as a thick inked line ── */
+.board {
+  background: var(--frame);
+  --z: calc(var(--d) / 2 - var(--t) / 2);   /* centre of the front board */
+}
+.board.b-back { --z: calc(var(--t) / 2 - var(--d) / 2); }
+.board.side {
+  width: var(--t);
+  height: var(--h);
+  left: calc((var(--w) - var(--t)) / 2);
+  transform: translateZ(var(--z)) rotateY(90deg) translateZ(calc(var(--w) / 2));
+}
+.board.top, .board.bottom {
+  width: var(--w);
+  height: var(--t);
+  top: calc((var(--h) - var(--t)) / 2);
+}
+.board.top    { transform: translateZ(var(--z)) rotateX(90deg)  translateZ(calc(var(--h) / 2)); }
+.board.bottom { transform: translateZ(var(--z)) rotateX(-90deg) translateZ(calc(var(--h) / 2)); }
+/* inside face of each board, visible in the strip where the cover overhangs the pages */
+.board-inner {
+  inset: 0;
+  background: var(--blush);
+  border-radius: inherit;
+}
+.board-inner.b-front { transform: rotateY(180deg) translateZ(calc(var(--t) - var(--d) / 2)); }
+/* sits right under the last page (book.js sets --backz), so its outlined edge
+   frames the right-hand page when open instead of hiding deep in the book */
+.board-inner.b-back  { transform: translateZ(var(--backz, calc(var(--t) - var(--d) / 2))); }
+
+/* ── the paper block: fills the whole gap between the boards,
+   set back --inset from the cover edges like a real book ── */
+.edge {
+  --pages: calc(var(--d) - 2 * var(--t));
+  background: repeating-linear-gradient(90deg, #efe0c2 0 1px, var(--paper) 1px 3px);
+  box-shadow: inset 0 0 0 1.5px rgba(92, 58, 46, .55);
+}
+.edge::after { display: none; }
+.edge-right {
+  width: var(--pages);
+  height: calc(var(--h) - 2 * var(--inset));
+  top: var(--inset);
+  left: calc((var(--w) - var(--pages)) / 2);
+  transform: rotateY(90deg) translateZ(calc(var(--w) / 2 - var(--inset)));
+}
+.edge-top, .edge-bottom {
+  width: calc(var(--w) - var(--inset));
+  height: var(--pages);
+  left: 0;
+  top: calc((var(--h) - var(--pages)) / 2);
+  background: repeating-linear-gradient(0deg, #efe0c2 0 1px, var(--paper) 1px 3px);
+}
+.edge-top    { transform: rotateX(90deg)  translateZ(calc(var(--h) / 2 - var(--inset))); }
+.edge-bottom { transform: rotateX(-90deg) translateZ(calc(var(--h) / 2 - var(--inset))); }
+
+.hint {
+  position: absolute;
+  bottom: max(4vh, 70px);
+  margin: 0;
+  font-size: 1.35rem;
+  letter-spacing: .04em;
+  opacity: .7;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .doodle, .char.float { animation: none; }
+}
+
+/* ───────── opening ───────── */
+/* .rig moves and scales the whole book; .book only handles rotation */
+.rig {
+  position: relative;
+  width: var(--w);
+  height: var(--h);
+  transform-style: preserve-3d;
+  transform: translateX(var(--tx, 0px)) scale(var(--s, 1));
+  transition: transform .9s cubic-bezier(.45, .05, .25, 1);
+}
+
+.front-leaf {
+  --zh: calc(var(--d) / 2 - var(--t) / 2);   /* hinge runs through the middle of the board */
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transform-origin: 0 50%;
+  transform: translateZ(var(--zh)) rotateY(var(--open, 0deg)) translateZ(calc(-1 * var(--zh)));
+  transition: transform 1.25s cubic-bezier(.5, 0, .2, 1) .2s;
+}
+body.open .front-leaf { --open: -180deg; }
+body.closing .front-leaf { transition-delay: 0s; }
+
+.board-inner { overflow: hidden; border-radius: var(--t); }
+.endpaper {
+  background-color: #fdf1e1;
+  background-image:
+    linear-gradient(90deg, rgba(201, 132, 67, .17) 50%, transparent 50%),
+    linear-gradient(rgba(201, 132, 67, .17) 50%, transparent 50%);
+  background-size: calc(var(--w) * .07) calc(var(--w) * .07);
+}
+.card {
+  position: absolute;
+  inset: 11% 12%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5%;
+  padding: 9%;
+  text-align: center;
+  font-size: calc(var(--w) * .062 * var(--fit, 1)); /* --fit: book.js shrinks long text */
+  line-height: 1.3;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: calc(var(--w) * .04);
+  box-shadow: 5px 6px 0 rgba(92, 58, 46, .18);
+}
+.card p { margin: 0 0 .6em; }
+.card p:last-child { margin: 0; }
+/* fixed share of the card; the text is what shrinks to fit (fitCards in book.js) */
+.card-art { flex: none; height: 30%; max-width: 70%; object-fit: contain; }
+.the-end { font-size: calc(var(--w) * .075); font-weight: 700; color: var(--caramel-deep); }
+
+/* ───────── pages ───────── */
+.leaves { position: absolute; inset: 0; transform-style: preserve-3d; visibility: hidden; }
+/* pages are only rendered while the cover is (being) opened: Chrome's depth
+   sorting can draw a page over the closed cover, and they're unseen then anyway */
+body.show-pages .leaves { visibility: visible; }
+.leaf {
+  position: absolute;
+  left: 0;
+  top: var(--inset);
+  width: calc(var(--w) - var(--inset));
+  height: calc(var(--h) - 2 * var(--inset));
+  transform-style: preserve-3d;
+  transform-origin: 0 50%;
+  transform: translateZ(var(--z)) rotateY(var(--a, 0deg));
+  transition: transform var(--dur, .9s) cubic-bezier(.45, .05, .3, 1);
+}
+/* A resting sheet is FLAT and shows only the side facing up. Chrome mis-sorts a
+   3D sheet whose front and back faces sit back to back, and draws it over the
+   moving cover. Motion is handled by the bending .flipper copy instead. */
+.leaf:not(.flipper) { transform-style: flat; }
+.leaf:not(.flipper) > .page { backface-visibility: visible; }
+.leaf:not(.flipper):not(.is-turned) > .page.back,
+.leaf.is-turned:not(.flipper) > .page.front { display: none; }
+
+.page {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  backface-visibility: hidden;
+  background-color: var(--paper);
+  font-size: calc(var(--w) * .056);
+  line-height: 1.32;
+}
+/* gutter shading on the spine side makes the flat page read as curved */
+.page.front {
+  background-image: linear-gradient(90deg, rgba(92, 58, 46, .17), rgba(92, 58, 46, .04) 7%, transparent 14%);
+  box-shadow: inset -1px 0 0 rgba(92, 58, 46, .3);
+}
+.page.back {
+  transform: rotateY(180deg);
+  background-image: linear-gradient(270deg, rgba(92, 58, 46, .17), rgba(92, 58, 46, .04) 7%, transparent 14%);
+  box-shadow: inset 1px 0 0 rgba(92, 58, 46, .3);
+}
+/* a passing shadow while the page is mid-turn */
+.page::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(92, 58, 46, .25), transparent 70%);
+  opacity: 0;
+}
+.leaf.turning .page::after { animation: turnshade var(--dur, .9s) ease-in-out; }
+@keyframes turnshade { 50% { opacity: 1; } }
+
+.page-content {
+  position: absolute;
+  top: 9%;
+  bottom: 12%;
+  left: 13%;
+  right: 10%;
+  overflow: hidden;
+}
+.page.back .page-content { left: 10%; right: 13%; }
+.folio {
+  position: absolute;
+  bottom: 4.5%;
+  left: 0; right: 0;
+  text-align: center;
+  font-size: .78em;
+  opacity: .6;
+}
+
+.p-title {
+  margin: 1.1em 0 0;
+  font-size: 1.32em;
+  line-height: 1.08;
+  color: var(--caramel-deep);
+}
+.page-content > :first-child .p-title,
+.page-content > .p-title-wrap:first-child .p-title { margin-top: 0; }
+.p-date { margin: .15em 0 0; font-size: .72em; opacity: .62; }
+.p-title-wrap { margin-bottom: .75em; }
+.stanza { margin: 0 0 .8em; }
+.ln { padding-left: 1em; text-indent: -1em; }
+.p-end { margin: .1em 0 .4em; text-align: center; }
+.p-end svg { width: 1em; height: 1em; }
+.deco { display: block; margin: .3em auto 0; max-width: 78%; object-fit: contain; }
+
+.toc-title {
+  margin: 0 0 .7em;
+  font-size: 1.4em;
+  text-align: center;
+  color: var(--caramel-deep);
+}
+.toc-entry {
+  display: flex;
+  align-items: baseline;
+  gap: .3em;
+  padding: .18em 0;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.toc-entry .t { max-width: 78%; }
+.toc-entry .dots { flex: 1; border-bottom: 2px dotted rgba(92, 58, 46, .4); transform: translateY(-.25em); }
+.toc-entry:hover .t { color: var(--caramel-deep); }
+.toc-empty { text-align: center; opacity: .7; }
+.blank-deco { position: absolute; bottom: 0; left: 50%; width: 40%; transform: translateX(-50%); }
+
+.measure {
+  position: fixed;
+  left: -10000px;
+  top: 0;
+  width: calc(var(--w) - var(--inset));
+  height: calc(var(--h) - 2 * var(--inset));
+  visibility: hidden;
+}
+
+/* ───────── controls ───────── */
+.controls {
+  position: fixed;
+  left: 50%;
+  bottom: max(2.5vh, 14px);
+  display: flex;
+  gap: 14px;
+  transform: translateX(-50%) translateY(12px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .4s, transform .4s;
+}
+body.open:not(.closing) .controls { opacity: 1; transform: translateX(-50%); pointer-events: auto; transition-delay: .9s; }
+.btn {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 3px solid var(--frame);
+  background: var(--paper);
+  color: var(--ink);
+  font: 700 26px/1 "Mali", cursive;
+  cursor: pointer;
+  box-shadow: 3px 4px 0 rgba(92, 58, 46, .2);
+}
+.btn.close { background: var(--pink); }
+.btn:disabled { opacity: .35; cursor: default; }
+.btn:not(:disabled):active { transform: translate(2px, 3px); box-shadow: 1px 1px 0 rgba(92, 58, 46, .2); }
+
+.hint { transition: opacity .4s; }
+body.open .hint { opacity: 0; }
+body.open .stage { cursor: default; }
+
+/* ───────── bending flip (see animateLeaf in book.js) ───────── */
+.flipper { pointer-events: none; transition: none; }
+.strip {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  transform-style: preserve-3d;
+  transform-origin: 0 50%;
+}
+.strip .strip { transform: rotateY(var(--bend, 0deg)); }
+.sf, .sb {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  backface-visibility: hidden;
+}
+.sb { transform: rotateY(180deg); }
+.clip { position: absolute; top: 0; bottom: 0; }
+.clip > .page { transform: none; backface-visibility: visible; }
+.shade {
+  position: absolute;
+  inset: 0;
+  background: rgba(92, 58, 46, 1);
+  opacity: var(--shade, 0);
+  pointer-events: none;
+}

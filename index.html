@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Para ti</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Mali:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Shared SVG pieces, drawn once and reused with <use>. -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <path id="heart" d="M12 21 C5 15.5 1.5 12 1.5 7.8 C1.5 4.6 4 2.5 6.8 2.5 C9 2.5 10.9 3.8 12 5.6 C13.1 3.8 15 2.5 17.2 2.5 C20 2.5 22.5 4.6 22.5 7.8 C22.5 12 19 15.5 12 21 Z"/>
+      <path id="star" d="M12 2.5 L14.6 8.6 L21.2 9.2 L16.2 13.6 L17.7 20.1 L12 16.7 L6.3 20.1 L7.8 13.6 L2.8 9.2 L9.4 8.6 Z"/>
+      <path id="cloud" d="M14 34 C6 34 3 27 7.5 22.5 C6 14 15 9.5 21 14 C24 5 38 5 41 14 C48 11 55 17 52 24 C58 26 57 34 50 34 Z"/>
+      <g id="pudding">
+        <ellipse cx="32" cy="55" rx="29" ry="6" fill="var(--plate)" stroke="var(--ink)" stroke-width="2.5"/>
+        <path d="M14 52 L19 22 Q32 17 45 22 L50 52 Q32 57 14 52 Z" fill="var(--custard)" stroke="var(--ink)" stroke-width="2.5" stroke-linejoin="round"/>
+        <path d="M19 22 Q32 17 45 22 L46.5 30 Q44 35 41.5 30 L40.5 27 Q38 33 35 27.5 Q31 30 28 27 Q25 34 22.5 28 Q20 31 18 28.5 Z" fill="var(--caramel)" stroke="var(--ink)" stroke-width="2.5" stroke-linejoin="round"/>
+        <ellipse cx="27" cy="22" rx="4" ry="1.4" fill="#fff" opacity=".55"/>
+      </g>
+      <g id="flower">
+        <circle cx="12" cy="6" r="4.2"/><circle cx="18" cy="11" r="4.2"/><circle cx="15.5" cy="18" r="4.2"/>
+        <circle cx="8.5" cy="18" r="4.2"/><circle cx="6" cy="11" r="4.2"/>
+        <circle cx="12" cy="12.5" r="3.4" fill="var(--custard-deep)"/>
+      </g>
+      <!-- Paper grain shared by every surface so separate pieces read as one print. -->
+      <filter id="grain" x="0" y="0" width="100%" height="100%">
+        <feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch"/>
+        <feColorMatrix values="0 0 0 0 .36  0 0 0 0 .23  0 0 0 0 .18  0 0 0 .22 0"/>
+      </filter>
+      <!-- Slight wobble so drawn lines feel hand-inked like the character art. -->
+      <filter id="wobble">
+        <feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="3"/>
+        <feDisplacementMap in="SourceGraphic" scale="2.2"/>
+      </filter>
+    </defs>
+  </svg>
+
+  <!-- 2D background scene -->
+  <div class="backdrop" aria-hidden="true">
+    <svg class="doodle d1" viewBox="0 0 64 64"><use href="#pudding"/></svg>
+    <svg class="doodle d2" viewBox="0 0 24 24"><use href="#heart" class="pink"/></svg>
+    <svg class="doodle d3" viewBox="0 0 60 40"><use href="#cloud" class="cloud"/></svg>
+    <svg class="doodle d4" viewBox="0 0 24 24"><use href="#star" class="yellow"/></svg>
+    <svg class="doodle d5" viewBox="0 0 64 64"><use href="#pudding"/></svg>
+    <svg class="doodle d6" viewBox="0 0 24 24"><use href="#heart" class="pink"/></svg>
+    <svg class="doodle d7" viewBox="0 0 60 40"><use href="#cloud" class="cloud"/></svg>
+    <svg class="doodle d8" viewBox="0 0 24 24"><use href="#star" class="yellow"/></svg>
+    <svg class="doodle d9" viewBox="0 0 24 24"><use href="#flower" class="petal"/></svg>
+    <svg class="doodle d10" viewBox="0 0 24 24"><use href="#heart" class="caramel"/></svg>
+    <img class="peek" src="assets/chars/peeking.png" alt="">
+  </div>
+
+  <main class="stage" id="stage">
+    <div class="rig" id="rig">
+    <div class="book-shadow"></div>
+    <div class="book" id="book">
+      <!-- FRONT COVER: everything in this group swings open on the spine hinge -->
+      <div class="front-leaf" id="frontLeaf">
+      <section class="face front cover">
+        <svg class="scene" viewBox="0 0 340 460" preserveAspectRatio="none" aria-hidden="true">
+          <g filter="url(#wobble)">
+            <use href="#cloud" class="cloud" transform="translate(22 92) scale(1.2)"/>
+            <use href="#cloud" class="cloud" transform="translate(236 196) scale(.9)"/>
+            <use href="#star" class="yellow" transform="translate(150 98) scale(.7)"/>
+            <use href="#star" class="yellow" transform="translate(296 286) scale(.55)"/>
+            <use href="#heart" class="pink" transform="translate(32 214) scale(.75) rotate(-12)"/>
+            <use href="#heart" class="pink" transform="translate(110 168) scale(.55) rotate(10)"/>
+            <!-- caramel top, like the top of a pudding -->
+            <path class="caramel-top" d="M0 0 H340 V38 Q330 46 322 40 Q314 34 306 44 V62 Q306 72 298 72 Q290 72 290 62 V46 Q284 38 270 42 Q252 48 240 42 Q228 36 220 46 V80 Q220 90 211 90 Q202 90 202 80 V48 Q196 40 182 42 Q166 46 156 40 Q146 34 138 44 V58 Q138 66 131 66 Q124 66 124 58 V46 Q118 38 104 40 Q88 44 76 40 Q64 36 58 46 V70 Q58 79 50 79 Q42 79 42 70 V46 Q36 38 24 42 Q10 46 0 38 Z"/>
+            <path class="shine" d="M70 18 Q110 12 150 18"/><path class="shine" d="M214 62 V76"/>
+            <!-- meadow -->
+            <path class="hill back-hill" d="M-10 372 Q70 336 150 350 Q240 366 350 330 V470 H-10 Z"/>
+            <path class="hill" d="M-10 404 Q80 372 190 388 Q280 400 350 380 V470 H-10 Z"/>
+            <use href="#flower" class="petal" transform="translate(18 418) scale(.8)"/>
+            <use href="#flower" class="petal alt" transform="translate(290 410) scale(.7)"/>
+            <use href="#flower" class="petal" transform="translate(250 432) scale(.55)"/>
+            <path class="tuft" d="M92 430 q3 -9 6 0 q3 -11 6 0 q3 -8 6 0"/>
+            <path class="tuft" d="M196 440 q3 -9 6 0 q3 -11 6 0"/>
+          </g>
+          <!-- the cupid's flight path -->
+          <path class="flight" d="M40 300 C 60 240, 120 250, 130 200 S 170 130, 210 150"/>
+        </svg>
+
+        <div class="shadow-blob" style="left:8%; bottom:12.5%; width:60%"></div>
+        <img class="char" src="assets/chars/friends.png" alt="" style="left:4%; bottom:13%; width:64%">
+        <img class="char float outline" src="assets/chars/cupid.png" alt="" style="right:2%; top:22%; width:50%; --r:-8deg">
+        <div class="grain"></div>
+        <div class="sheen"></div>
+      </section>
+      <div class="face board b-front side"></div>
+      <div class="face board b-front top"></div>
+      <div class="face board b-front bottom"></div>
+      <!-- inside of the front cover: the dedication -->
+      <div class="face board-inner b-front endpaper">
+        <div class="card dedication">
+          <div class="dedication-text" id="dedication"></div>
+          <img class="card-art" src="assets/chars/hearts-wings.png" alt="">
+        </div>
+        <div class="grain"></div>
+      </div>
+      </div>
+
+      <!-- BACK COVER -->
+      <section class="face back cover">
+        <svg class="scene" viewBox="0 0 340 460" preserveAspectRatio="none" aria-hidden="true">
+          <g filter="url(#wobble)">
+            <path class="caramel-top" d="M0 0 H340 V30 Q326 40 314 34 Q300 28 292 38 V56 Q292 64 285 64 Q278 64 278 56 V40 Q268 32 250 36 Q230 40 216 34 Q204 30 196 40 Q186 48 172 38 Q160 30 146 36 V66 Q146 75 138 75 Q130 75 130 66 V40 Q120 32 100 36 Q80 40 70 34 Q60 30 52 40 V52 Q52 60 45 60 Q38 60 38 52 V40 Q28 32 14 36 Q6 38 0 32 Z"/>
+            <use href="#heart" class="pink" transform="translate(54 140) scale(.6)"/>
+            <use href="#star" class="yellow" transform="translate(268 120) scale(.6)"/>
+            <path class="hill" d="M-10 396 Q90 370 180 384 Q270 398 350 372 V470 H-10 Z"/>
+            <use href="#flower" class="petal alt" transform="translate(40 420) scale(.7)"/>
+          </g>
+        </svg>
+        <div class="shadow-blob" style="left:22%; bottom:14%; width:56%"></div>
+        <img class="char" src="assets/chars/pillow.png" alt="" style="left:14%; bottom:14.5%; width:72%">
+        <div class="grain"></div>
+        <div class="sheen"></div>
+      </section>
+
+      <!-- SPINE -->
+      <section class="face spine">
+        <div class="spine-band"></div>
+        <svg class="spine-heart" viewBox="0 0 24 24"><use href="#heart" class="pink"/></svg>
+        <div class="grain"></div>
+      </section>
+
+      <!-- BACK COVER BOARD THICKNESS -->
+      <div class="face board b-back side"></div>
+      <div class="face board b-back top"></div>
+      <div class="face board b-back bottom"></div>
+      <!-- inside of the back cover: shown after the last page -->
+      <div class="face board-inner b-back endpaper">
+        <div class="card the-end">
+          <p>continuará&hellip;</p>
+          <img class="card-art" src="assets/chars/friends.png" alt="">
+        </div>
+        <div class="grain"></div>
+      </div>
+
+      <!-- the pages, built by book.js from content/poems.md -->
+      <div class="leaves" id="leaves"></div>
+
+      <!-- PAGE EDGES -->
+      <div class="face edge edge-right"></div>
+      <div class="face edge edge-top"></div>
+      <div class="face edge edge-bottom"></div>
+    </div>
+    </div>
+    <p class="hint" id="hint">arrastra para girar &middot; toca para abrir</p>
+  </main>
+
+  <nav class="controls" id="controls" aria-label="Controles del libro">
+    <button class="btn" id="prevBtn" aria-label="Página anterior">&lsaquo;</button>
+    <button class="btn close" id="closeBtn" aria-label="Cerrar el libro">&times;</button>
+    <button class="btn" id="nextBtn" aria-label="Página siguiente">&rsaquo;</button>
+  </nav>
+
+  <!-- off-screen page used to measure how much text fits -->
+  <div class="measure" id="measure" aria-hidden="true"></div>
+
+  <script src="book.js"></script>
+</body>
+</html>
