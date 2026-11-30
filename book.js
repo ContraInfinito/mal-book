@@ -62,6 +62,7 @@
     poems = parsePoems(poemText);
     $("dedication").innerHTML = paragraphs(dedicationText);
     await document.fonts.ready;
+    await loadIllustrations();
     build();
     fitCards();
   }
@@ -82,6 +83,102 @@
     }
   }
 
+  /* ───────────── verse lines & illustrations ───────────── */
+
+  // Verse lines should keep their shape, as printed poetry does. If a poem's
+  // longest line is wider than the page, all of that poem's lines are set a
+  // little smaller together (never below 86%), so no single line looks shrunk.
+  // A line too long even at 86% simply wraps with a hanging indent.
+  const MIN_VERSE = 0.86;
+  function verseScale(poem, box) {
+    const st = document.createElement("div");
+    st.className = "stanza";
+    st.style.whiteSpace = "nowrap";
+    st.innerHTML = poem.stanzas.flat().map((l) => `<div class="ln">${inline(l)}</div>`).join("");
+    box.append(st);
+    const r = document.createRange();
+    let widest = 0;
+    for (const ln of st.children) {
+      r.selectNodeContents(ln);
+      widest = Math.max(widest, r.getBoundingClientRect().width);
+    }
+    const avail = box.clientWidth;
+    st.remove();
+    if (widest <= avail) return 1;
+    const s = Math.floor((avail / widest) * 0.99 * 100) / 100; // a hair of slack for rounding
+    return s >= MIN_VERSE ? s : 1;
+  }
+
+  // Page illustrations grow from the lower right corner. BG is the single
+  // source for their placement: used for the inline style and the measuring.
+  const BG = { width: 0.64, right: -0.17, bottom: -0.11, rotate: -22 };
+  const BG_STYLE = `width:${BG.width * 100}%;right:${BG.right * 100}%;bottom:${BG.bottom * 100}%;transform:rotate(${BG.rotate}deg)`;
+  const illustrations = {};
+
+  async function loadIllustrations() {
+    for (const name of new Set(poems.map((p) => p.bg).filter(Boolean))) {
+      const im = new Image();
+      im.src = `assets/${name}.svg`;
+      await im.decode().catch(() => {});
+      illustrations[name] = im;
+    }
+  }
+
+  // Draw the illustration where it will sit on the page, find its leftmost
+  // painted pixel on every row, then shrink it toward the corner just enough
+  // that it clears every piece of text by a small margin.
+  function fitIllustration(name, box) {
+    const im = illustrations[name];
+    if (!im || !im.naturalWidth) return 1;
+    const page = box.parentElement;
+    const pw = page.clientWidth, ph = page.clientHeight;
+    const W = Math.round(pw), H = Math.round(ph);
+    const c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    const ctx = c.getContext("2d", { willReadFrequently: true });
+    const iw = BG.width * pw, ih = (iw * im.naturalHeight) / im.naturalWidth;
+    const left = pw * (1 - BG.right) - iw, top = ph * (1 - BG.bottom) - ih;
+    ctx.translate(left + iw / 2, top + ih / 2);
+    ctx.rotate((BG.rotate * Math.PI) / 180);
+    ctx.drawImage(im, -iw / 2, -ih / 2, iw, ih);
+    const px = ctx.getImageData(0, 0, W, H).data;
+    const minX = new Float32Array(H).fill(Infinity);
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++)
+        if (px[(y * W + x) * 4 + 3] > 24) { minX[y] = x; break; }
+
+    // where the words actually are (each line's own extent, not its box)
+    const pr = page.getBoundingClientRect();
+    const rects = [];
+    const range = document.createRange();
+    const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) {
+      if (!walk.currentNode.textContent.trim()) continue;
+      range.selectNodeContents(walk.currentNode);
+      for (const r of range.getClientRects()) rects.push([r.top - pr.top, r.right - pr.left, r.bottom - pr.top]);
+    }
+    box.querySelectorAll("svg").forEach((s) => {
+      const r = s.getBoundingClientRect();
+      rects.push([r.top - pr.top, r.right - pr.left, r.bottom - pr.top]);
+    });
+
+    const m = pw * 0.02;
+    // scaling by s about the page's bottom-right corner maps row y to ph-(ph-y)*s
+    const hits = (s) => rects.some(([y0, x1, y1]) => {
+      for (let yp = Math.max(0, Math.floor(y0 - m)); yp <= Math.min(H - 1, y1 + m); yp++) {
+        const y = Math.round(ph - (ph - yp) / s);
+        if (y < 0 || y >= H || minX[y] === Infinity) continue;
+        if (pw - (pw - minX[y]) * s < x1 + m) return true;
+      }
+      return false;
+    });
+    if (!hits(1)) return 1;
+    let lo = 0.5, hi = 1;
+    if (hits(lo)) return lo;
+    for (let k = 0; k < 12; k++) { const mid = (lo + hi) / 2; if (hits(mid)) hi = mid; else lo = mid; }
+    return lo;
+  }
+
   /* ───────────── pagination ───────────── */
   // Text is poured into an invisible page of the exact same size; whenever it
   // overflows, the current page is saved and a fresh one started.
@@ -92,7 +189,13 @@
     const pages = [];
     const fits = () => box.scrollHeight <= box.clientHeight + 1;
     let pageBg = null; // illustration behind the page being filled, if its poem asks for one
-    const flush = (kind) => { pages.push({ kind, html: box.innerHTML, bg: pageBg }); box.innerHTML = ""; pageBg = null; };
+    const flush = (kind) => {
+      const pg = { kind, html: box.innerHTML, bg: pageBg };
+      if (pageBg) pg.bgScale = fitIllustration(pageBg, box);
+      pages.push(pg);
+      box.innerHTML = "";
+      pageBg = null;
+    };
     const el = (tag, cls, html = "") => {
       const e = document.createElement(tag);
       e.className = cls;
@@ -135,11 +238,13 @@
       poem.page = pages.length;
       if (poem.bg) pageBg = poem.bg;
 
+      const scale = verseScale(poem, box);
       for (const lines of poem.stanzas) {
         let st = el("div", "stanza");
         box.append(st);
         for (const line of lines) {
           const ln = el("div", "ln", inline(line));
+          if (scale < 1) ln.style.fontSize = scale + "em";
           st.append(ln);
           if (fits()) continue;
           ln.remove();
@@ -196,7 +301,9 @@
       if (pg.kind === "blank")
         return `<div class="page ${side}"><img class="blank-deco" src="assets/chars/peeking.png" alt=""></div>`;
       const folio = pg.kind === "poem" ? `<div class="folio">${k + 1}</div>` : "";
-      const bg = pg.bg ? `<img class="page-bg" src="assets/${pg.bg}.svg" alt="">` : "";
+      const bg = pg.bg
+        ? `<div class="page-bg" style="--s:${pg.bgScale.toFixed(3)}"><img src="assets/${pg.bg}.svg" alt="" style="${BG_STYLE}"></div>`
+        : "";
       return `<div class="page ${side}${pg.bg ? " has-bg" : ""}">${bg}<div class="page-content">${pg.html}</div>${folio}</div>`;
     };
     for (let i = 0; i < pages.length / 2; i++) {

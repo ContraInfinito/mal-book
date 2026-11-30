@@ -115,7 +115,8 @@ blossom(250, 236, 1.05, 8)
 blossom(332, 218, .82, -24, .78)
 blossom(188, 332, .78, 30, .86)
 
-svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="80 140 330 380">'
+# generous frame: the top bud's tip reaches y≈134, so a tighter box clipped it
+svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="64 112 356 420">'
        '<g stroke-linecap="round">' + "".join(parts) + '</g></svg>')
 OUT.write_text(svg, encoding="utf-8")
 print("wrote", OUT, len(svg) // 1024, "KB")

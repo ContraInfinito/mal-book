@@ -429,11 +429,11 @@ body.show-pages .leaves { visibility: visible; }
   position: absolute;
   top: 9%;
   bottom: 12%;
-  left: 13%;
-  right: 10%;
+  left: 11%;
+  right: 8%;
   overflow: hidden;
 }
-.page.back .page-content { left: 10%; right: 13%; }
+.page.back .page-content { left: 8%; right: 11%; }
 .folio {
   position: absolute;
   bottom: 4.5%;
@@ -453,8 +453,11 @@ body.show-pages .leaves { visibility: visible; }
 .page-content > .p-title-wrap:first-child .p-title { margin-top: 0; }
 .p-date { margin: .15em 0 0; font-size: .72em; opacity: .62; }
 .p-title-wrap { margin-bottom: .75em; }
-.stanza { margin: 0 0 .8em; }
-.ln { padding-left: 1em; text-indent: -1em; }
+/* air between verse lines so a poem reads as verse, not a paragraph; a line
+   that wraps keeps its two halves close (line-height) so it still reads as one */
+.stanza { margin: 0 0 1.3em; }
+.ln { padding-left: 1em; text-indent: -1em; margin-bottom: .5em; }
+.ln:last-child { margin-bottom: 0; }
 .p-end { margin: .1em 0 .4em; text-align: center; }
 .p-end svg { width: 1em; height: 1em; }
 .deco { display: block; margin: .3em auto 0; max-width: 78%; object-fit: contain; }
@@ -550,15 +553,15 @@ body.open .stage { cursor: default; }
 
 /* ───────── page illustrations ("fondo: azahar" in poems.md) ───────── */
 .page-bg {
-  /* grows up from the lower right corner, beside and below the lines of verse
-     (poems are left-aligned, so that corner is where the page is empty) */
+  /* grows from the lower right corner; book.js measures the drawing against
+     the words and sets --s so it shrinks toward the corner until it clears them */
   position: absolute;
-  right: -17%;
-  bottom: -11%;
-  width: 64%;
-  transform: rotate(-22deg);
+  inset: 0;
+  transform-origin: 100% 100%;
+  transform: scale(var(--s, 1));
   pointer-events: none;
 }
+.page-bg img { position: absolute; }
 /* a soft paper-coloured halo keeps words readable where they cross the drawing */
 .page.has-bg .page-content {
   text-shadow: 0 0 2px var(--paper), 0 0 4px var(--paper), 0 0 7px var(--paper);
