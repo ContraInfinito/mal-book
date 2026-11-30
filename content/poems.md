@@ -15,11 +15,10 @@ fecha: 29 de noviembre de 2026
 fondo: azahar
 
 Los dulces cantares
-Plantaron mostaza
-En tierra virgen de pesares anticuados.
-
+sembraron un grano de mostaza
+en tierra virgen de pesares anticuados.
 Ama, mi flor de azahar,
-este lienzo en blanco.
+esta tierra, este lienzo en blanco.
 Pinta el follaje
-Que pronto abrazará
-Por completo mi alma
+que pronto abrazará
+cada rincón de mi alma.
