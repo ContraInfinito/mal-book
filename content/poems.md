@@ -14,11 +14,11 @@
 fecha: 29 de noviembre de 2026
 fondo: azahar
 
-Los dulces cantares,
+Los dulces cantares
 Plantaron mostaza
 En tierra virgen de pesares anticuados.
 
-Ama, mi flor de azahar
+Ama, mi flor de azahar,
 este lienzo en blanco.
 Pinta el follaje
 Que pronto abrazará
