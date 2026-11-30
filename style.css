@@ -400,7 +400,7 @@ body.show-pages .leaves { visibility: visible; }
   overflow: hidden;
   backface-visibility: hidden;
   background-color: var(--paper);
-  font-size: calc(var(--w) * .056);
+  font-size: calc(var(--w) * .047);
   line-height: 1.32;
 }
 /* gutter shading on the spine side makes the flat page read as curved */
@@ -546,4 +546,20 @@ body.open .stage { cursor: default; }
   background: rgba(92, 58, 46, 1);
   opacity: var(--shade, 0);
   pointer-events: none;
+}
+
+/* ───────── page illustrations ("fondo: azahar" in poems.md) ───────── */
+.page-bg {
+  /* grows up from the lower right corner, beside and below the lines of verse
+     (poems are left-aligned, so that corner is where the page is empty) */
+  position: absolute;
+  right: -17%;
+  bottom: -11%;
+  width: 64%;
+  transform: rotate(-22deg);
+  pointer-events: none;
+}
+/* a soft paper-coloured halo keeps words readable where they cross the drawing */
+.page.has-bg .page-content {
+  text-shadow: 0 0 2px var(--paper), 0 0 4px var(--paper), 0 0 7px var(--paper);
 }

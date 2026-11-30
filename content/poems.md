@@ -7,9 +7,19 @@
 
   Los poemas aparecen en el libro en el mismo orden que en este archivo, así que añade los nuevos al final.
   Pon palabras entre *asteriscos* para escribirlas en cursiva.
+  Opcional: "fondo: azahar" (debajo del título) pone una ilustración de flor de azahar en la página.
 -->
 
-# Poema 1
+# La Semilla
 fecha: 29 de noviembre de 2026
+fondo: azahar
 
-Aquí irá mi primer texto para ti
+Los dulces cantares,
+Plantaron mostaza
+En tierra virgen de pesares anticuados.
+
+Ama, mi flor de azahar
+este lienzo en blanco.
+Pinta el follaje
+Que pronto abrazará
+Por completo mi alma

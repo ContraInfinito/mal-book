@@ -38,6 +38,8 @@
         continue;
       } else if (!poem.stanzas.length && !stanza.length && /^(date|fecha):/i.test(line)) {
         poem.date = line.replace(/^(date|fecha):\s*/i, "");
+      } else if (!poem.stanzas.length && !stanza.length && /^(fondo|background):/i.test(line)) {
+        poem.bg = line.replace(/^(fondo|background):\s*/i, "").toLowerCase().replace(/[^a-z-]/g, "");
       } else if (!line.trim()) {
         endStanza();
       } else {
@@ -89,7 +91,8 @@
     const box = measure.querySelector(".page-content");
     const pages = [];
     const fits = () => box.scrollHeight <= box.clientHeight + 1;
-    const flush = (kind) => { pages.push({ kind, html: box.innerHTML }); box.innerHTML = ""; };
+    let pageBg = null; // illustration behind the page being filled, if its poem asks for one
+    const flush = (kind) => { pages.push({ kind, html: box.innerHTML, bg: pageBg }); box.innerHTML = ""; pageBg = null; };
     const el = (tag, cls, html = "") => {
       const e = document.createElement(tag);
       e.className = cls;
@@ -130,6 +133,7 @@
       probe.remove();
       if (!fitsWithLines && box.children.length > 1) { title.remove(); flush("poem"); box.append(title); }
       poem.page = pages.length;
+      if (poem.bg) pageBg = poem.bg;
 
       for (const lines of poem.stanzas) {
         let st = el("div", "stanza");
@@ -141,6 +145,7 @@
           ln.remove();
           if (!st.children.length) st.remove();
           flush("poem");
+          if (poem.bg) pageBg = poem.bg;
           st = el("div", "stanza");
           box.append(st);
           st.append(ln);
@@ -153,7 +158,7 @@
 
       // a little friend in the leftover space, if there's a real gap
       const free = box.clientHeight - lastBottom();
-      if (free > box.clientHeight * 0.2) {
+      if (!poem.bg && free > box.clientHeight * 0.2) {
         const img = el("img", "deco");
         img.src = `assets/chars/${DECOS[decoN++ % DECOS.length]}.png`;
         img.alt = "";
@@ -191,7 +196,8 @@
       if (pg.kind === "blank")
         return `<div class="page ${side}"><img class="blank-deco" src="assets/chars/peeking.png" alt=""></div>`;
       const folio = pg.kind === "poem" ? `<div class="folio">${k + 1}</div>` : "";
-      return `<div class="page ${side}"><div class="page-content">${pg.html}</div>${folio}</div>`;
+      const bg = pg.bg ? `<img class="page-bg" src="assets/${pg.bg}.svg" alt="">` : "";
+      return `<div class="page ${side}${pg.bg ? " has-bg" : ""}">${bg}<div class="page-content">${pg.html}</div>${folio}</div>`;
     };
     for (let i = 0; i < pages.length / 2; i++) {
       const leaf = document.createElement("div");
