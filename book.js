@@ -67,19 +67,34 @@
     fitCards();
   }
 
-  // Shrink a card's text until it fits. The size is stored as a ratio of the
-  // book width, so it stays right when the book is resized.
+  // Shrink a card's text until it fits: first so its longest unwrapped line
+  // fits across (the dedication keeps its line breaks), then down the card.
+  // The size is stored as a ratio of the book width, so it stays right when
+  // the book is resized.
   async function fitCards() {
     for (const card of document.querySelectorAll(".card")) {
       const img = card.querySelector("img");
       if (img) await img.decode().catch(() => {});
+      const set = (f) => card.style.setProperty("--fit", f.toFixed(2));
       let fit = 1;
-      card.style.setProperty("--fit", fit);
-      while (card.scrollHeight > card.clientHeight + 1 && fit > 0.55) {
-        fit -= 0.04;
-        card.style.setProperty("--fit", fit.toFixed(2));
+      set(fit);
+      const lines = card.querySelector(".dedication-text");
+      if (lines) {
+        const cs = getComputedStyle(card);
+        const avail = card.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+        if (lines.offsetWidth > avail) {
+          fit = Math.floor((avail / lines.offsetWidth) * 100) / 100;
+          set(fit);
+          // small text isn't an exact scale of big text, so confirm and nudge
+          while (lines.offsetWidth > avail && fit > 0.3) set((fit -= 0.01));
+        }
       }
-      if (fit < 1) card.style.setProperty("--fit", (fit - 0.04).toFixed(2)); // a little breathing room
+      let shrunk = false;
+      while (card.scrollHeight > card.clientHeight + 1 && fit > 0.3) {
+        set((fit -= 0.04));
+        shrunk = true;
+      }
+      if (shrunk) set(fit - 0.04); // a little breathing room
     }
   }
 

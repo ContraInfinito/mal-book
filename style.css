@@ -366,6 +366,12 @@ body.closing .front-leaf { transition-delay: 0s; }
 }
 .card p { margin: 0 0 .6em; }
 .card p:last-child { margin: 0; }
+/* the dedication keeps its line breaks like a poem: a wider writing area,
+   lines that never wrap, and text sized to the longest line (fitCards) */
+.card.dedication { inset: 6% 5%; padding: 8% 4%; gap: 7%; line-height: 1.75; }
+.dedication-text { white-space: nowrap; }
+.dedication-text p { margin-bottom: 1.1em; }
+.dedication .card-art { height: 34%; }
 /* fixed share of the card; the text is what shrinks to fit (fitCards in book.js) */
 .card-art { flex: none; height: 30%; max-width: 70%; object-fit: contain; }
 .the-end { font-size: calc(var(--w) * .075); font-weight: 700; color: var(--caramel-deep); }
