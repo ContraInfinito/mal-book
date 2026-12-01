@@ -13,6 +13,7 @@
   --plate: #fdfdf8;
   --beret: #8e2f2c;
   --blush: #fde5da;   /* cover sky: warm, but not the characters' yellow */
+  --cloud: #fff;
   --frame: #1c1714;   /* near-black book outline, separates the book from the background */
   --frame-w: 3.5px;
   --t: max(3px, calc(var(--w) * 0.012));   /* cover board thickness */
@@ -68,7 +69,7 @@ html, body {
 .d6  { left: 88%; top: 18%; width: clamp(20px, 3.5vw, 36px); animation-delay: -3s; }
 .d7  { left: 4%;  top: 40%; width: clamp(60px, 10vw, 110px); animation-duration: 16s; animation-delay: -7s; }
 .d8  { left: 12%; top: 84%; width: clamp(20px, 3.5vw, 36px); animation-delay: -4s; }
-.d9  { left: 60%; top: 86%; animation-delay: -8s; }
+.d9  { left: 30%; top: 93%; animation-delay: -8s; }   /* below the hint line, not on it */
 .d10 { left: 30%; top: 8%;  width: clamp(20px, 3.5vw, 34px); animation-delay: -2.5s; }
 .peek {
   position: absolute;
@@ -87,7 +88,7 @@ html, body {
 .pink    { fill: var(--pink);    stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
 .yellow  { fill: var(--custard-deep); stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
 .caramel { fill: var(--caramel); stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
-.cloud   { fill: #fff;           stroke: var(--ink); stroke-width: 2.2; stroke-linejoin: round; }
+.cloud   { fill: var(--cloud);   stroke: var(--ink); stroke-width: 2.2; stroke-linejoin: round; }
 .petal   { fill: #fff;           stroke: var(--ink); stroke-width: 1.6; }
 .petal.alt { fill: var(--pink); }
 
@@ -306,7 +307,8 @@ body.open .book-shadow { left: 0; width: calc(var(--w) * 2.1); }
   position: absolute;
   bottom: max(4vh, 70px);
   margin: 0;
-  font-size: 1.35rem;
+  font-size: min(1.35rem, 4.2vw);   /* one line even on a narrow phone */
+  white-space: nowrap;
   letter-spacing: .04em;
   opacity: .7;
   pointer-events: none;
@@ -571,4 +573,88 @@ body.open .stage { cursor: default; }
 /* a soft paper-coloured halo keeps words readable where they cross the drawing */
 .page.has-bg .page-content {
   text-shadow: 0 0 2px var(--paper), 0 0 4px var(--paper), 0 0 7px var(--paper);
+}
+
+/* ───────── night (18:00–6:00, set on <html data-time> by the script in index.html) ───────── */
+/* Registered as colours so they can fade when the hour turns mid-read
+   (.sky-fade); otherwise custom properties can only snap. */
+@property --blush     { syntax: "<color>"; inherits: true; initial-value: #fde5da; }
+@property --mint      { syntax: "<color>"; inherits: true; initial-value: #d9ecc0; }
+@property --mint-deep { syntax: "<color>"; inherits: true; initial-value: #c3dea2; }
+@property --cloud     { syntax: "<color>"; inherits: true; initial-value: #fff; }
+@property --paper     { syntax: "<color>"; inherits: true; initial-value: #fffaf0; }
+
+:root[data-time="night"] {
+  --blush: #474b86;       /* cover sky: dusky periwinkle */
+  --mint: #93b48d;        /* the meadow in moonlight */
+  --mint-deep: #7c9f7a;
+  --cloud: #dcd8f2;       /* lavender clouds */
+  --paper: #f7eedb;       /* lamp-lit paper: softer against the dark */
+}
+:root.sky-fade {
+  transition: --blush 3s ease, --mint 3s ease, --mint-deep 3s ease, --cloud 3s ease, --paper 3s ease;
+}
+
+/* things that only belong to one sky cross-fade */
+.night-only { opacity: 0; transition: opacity 3s ease; }
+:root[data-time="night"] .night-only { opacity: 1; }
+
+/* the night backdrop is its own layer, faded in over the day one */
+.backdrop::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at center, transparent 55%, rgba(10, 8, 32, .45)),
+    radial-gradient(circle at 50% 46%, rgba(255, 233, 186, .17), transparent 55%),
+    radial-gradient(circle, rgba(214, 208, 255, .12) 2.2px, transparent 2.8px) 0 0 / 34px 34px,
+    radial-gradient(circle, rgba(214, 208, 255, .12) 2.2px, transparent 2.8px) 17px 17px / 34px 34px,
+    linear-gradient(#1f2348, #2b2a57 55%, #3a3161);
+  opacity: 0;
+  transition: opacity 3s ease;
+}
+.backdrop::after { transition: opacity 3s ease; }
+:root[data-time="night"] .backdrop::before { opacity: 1; }
+:root[data-time="night"] .backdrop::after { opacity: 0; }
+
+.night-sky { position: absolute; inset: 0; pointer-events: none; }
+.moon-big {
+  position: absolute;
+  left: 79%;
+  top: 3%;
+  width: clamp(56px, 8.5vw, 100px);
+  overflow: visible;
+  filter: url(#wobble) drop-shadow(0 0 14px rgba(255, 236, 170, .45));
+  animation: drift 12s ease-in-out infinite alternate;
+}
+.twinkle {
+  position: absolute;
+  width: var(--sz, 14px);
+  fill: #fff4c4;
+  filter: drop-shadow(0 0 4px rgba(255, 238, 170, .8));
+  animation: twinkle 2.8s ease-in-out infinite alternate;
+}
+@keyframes twinkle {
+  from { opacity: .25; transform: scale(.7) rotate(0deg); }
+  to   { opacity: 1;   transform: scale(1) rotate(12deg); }
+}
+.spark { fill: #fff4c4; stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; }
+
+:root[data-time="night"] .yellow { filter: url(#glow); }
+:root[data-time="night"] .hint { color: #f1e5cf; }
+:root[data-time="night"] .book-shadow { background: radial-gradient(closest-side, rgba(8, 6, 26, .55), transparent); }
+:root[data-time="night"] .peek { filter: drop-shadow(0 -2px 0 rgba(255, 255, 255, .25)) brightness(.92); }
+
+/* the characters sit in the same dimmer light as their scene */
+.char { transition: filter 3s ease; }
+:root[data-time="night"] .char { filter: brightness(.93) saturate(.92); }
+:root[data-time="night"] .char.outline {
+  filter:
+    drop-shadow(1.6px 0 0 var(--ink)) drop-shadow(-1.6px 0 0 var(--ink))
+    drop-shadow(0 1.6px 0 var(--ink)) drop-shadow(0 -1.6px 0 var(--ink))
+    brightness(.93) saturate(.92);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .moon-big, .twinkle { animation: none; }
 }

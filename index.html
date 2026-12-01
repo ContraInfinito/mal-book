@@ -8,6 +8,33 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Mali:wght@400;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
+  <script>
+    /* Day and night follow the reader's own clock: day from 6:00 to 18:00,
+       night the other twelve hours. Runs before the first paint so the book
+       never flashes the wrong sky. Preview with ?hora=noche or ?hora=dia. */
+    (function () {
+      var DAY_START = 6, NIGHT_START = 18;
+      var root = document.documentElement;
+      var forced = new URLSearchParams(location.search).get("hora");
+      function sky() {
+        if (forced === "noche") return "night";
+        if (forced === "dia" || forced === "día") return "day";
+        var h = new Date().getHours();
+        return h >= DAY_START && h < NIGHT_START ? "day" : "night";
+      }
+      root.dataset.time = sky();
+      // if the hour turns while she's reading, the sky fades over instead of snapping
+      function check() {
+        var t = sky();
+        if (t === root.dataset.time) return;
+        root.classList.add("sky-fade");
+        root.dataset.time = t;
+        setTimeout(function () { root.classList.remove("sky-fade"); }, 3500);
+      }
+      setInterval(check, 60000);
+      document.addEventListener("visibilitychange", check);
+    })();
+  </script>
 </head>
 <body>
   <!-- Shared SVG pieces, drawn once and reused with <use>. -->
@@ -27,6 +54,22 @@
         <circle cx="8.5" cy="18" r="4.2"/><circle cx="6" cy="11" r="4.2"/>
         <circle cx="12" cy="12.5" r="3.4" fill="var(--custard-deep)"/>
       </g>
+      <!-- night sky: a sleepy crescent moon and a four-point twinkle -->
+      <g id="moon">
+        <path d="M27.6 10.1 A24 24 0 1 0 53.1 40.7 A20 20 0 0 1 27.6 10.1 Z" fill="var(--custard)" stroke="var(--ink)" stroke-width="2.4" stroke-linejoin="round"/>
+        <circle cx="11.5" cy="29" r="2.2" fill="var(--custard-deep)" opacity=".7"/>
+        <circle cx="26" cy="52.5" r="1.7" fill="var(--custard-deep)" opacity=".7"/>
+        <path d="M13.5 39 q3.6 3.4 7.2 0" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linecap="round"/>
+        <ellipse cx="15" cy="46" rx="3.4" ry="2" fill="var(--pink)" opacity=".85"/>
+      </g>
+      <path id="sparkle" d="M12 1.5 Q13.4 10.6 22.5 12 Q13.4 13.4 12 22.5 Q10.6 13.4 1.5 12 Q10.6 10.6 12 1.5 Z"/>
+      <!-- soft halo for stars at night -->
+      <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+        <feGaussianBlur in="SourceAlpha" stdDeviation="2.2" result="blur"/>
+        <feFlood flood-color="#ffe9a0" flood-opacity=".8"/>
+        <feComposite in2="blur" operator="in" result="halo"/>
+        <feMerge><feMergeNode in="halo"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
       <!-- Paper grain shared by every surface so separate pieces read as one print. -->
       <filter id="grain" x="0" y="0" width="100%" height="100%">
         <feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch"/>
@@ -42,6 +85,20 @@
 
   <!-- 2D background scene -->
   <div class="backdrop" aria-hidden="true">
+    <div class="night-sky night-only">
+      <svg class="moon-big" viewBox="0 0 64 64"><use href="#moon"/></svg>
+      <svg class="twinkle" style="left:14%;top:26%;--sz:18px" viewBox="0 0 24 24"><use href="#sparkle"/></svg>
+      <svg class="twinkle" style="left:37%;top:17%;--sz:12px;animation-delay:-1.2s" viewBox="0 0 24 24"><use href="#sparkle"/></svg>
+      <svg class="twinkle" style="left:53%;top:5%;--sz:16px;animation-delay:-2.1s" viewBox="0 0 24 24"><use href="#sparkle"/></svg>
+      <svg class="twinkle" style="left:65%;top:25%;--sz:10px;animation-delay:-.6s" viewBox="0 0 24 24"><use href="#sparkle"/></svg>
+      <svg class="twinkle" style="left:93%;top:31%;--sz:14px;animation-delay:-1.7s" viewBox="0 0 24 24"><use href="#sparkle"/></svg>
+      <svg class="twinkle" style="left:6%;top:57%;--sz:12px;animation-delay:-2.6s" viewBox="0 0 24 24"><use href="#sparkle"/></svg>
+      <svg class="twinkle" style="left:27%;top:77%;--sz:16px;animation-delay:-.3s" viewBox="0 0 24 24"><use href="#sparkle"/></svg>
+      <svg class="twinkle" style="left:75%;top:57%;--sz:12px;animation-delay:-1.4s" viewBox="0 0 24 24"><use href="#sparkle"/></svg>
+      <svg class="twinkle" style="left:95%;top:62%;--sz:18px;animation-delay:-2.3s" viewBox="0 0 24 24"><use href="#sparkle"/></svg>
+      <svg class="twinkle" style="left:45%;top:93%;--sz:12px;animation-delay:-.9s" viewBox="0 0 24 24"><use href="#sparkle"/></svg>
+      <svg class="twinkle" style="left:89%;top:89%;--sz:11px;animation-delay:-1.9s" viewBox="0 0 24 24"><use href="#sparkle"/></svg>
+    </div>
     <svg class="doodle d1" viewBox="0 0 64 64"><use href="#pudding"/></svg>
     <svg class="doodle d2" viewBox="0 0 24 24"><use href="#heart" class="pink"/></svg>
     <svg class="doodle d3" viewBox="0 0 60 40"><use href="#cloud" class="cloud"/></svg>
@@ -81,6 +138,14 @@
             <use href="#flower" class="petal" transform="translate(250 432) scale(.55)"/>
             <path class="tuft" d="M92 430 q3 -9 6 0 q3 -11 6 0 q3 -8 6 0"/>
             <path class="tuft" d="M196 440 q3 -9 6 0 q3 -11 6 0"/>
+            <!-- night: the moon is out and the sky twinkles -->
+            <g class="night-only">
+              <use href="#moon" transform="translate(92 98) scale(.7)"/>
+              <use href="#sparkle" class="spark" transform="translate(186 112) scale(.55)"/>
+              <use href="#sparkle" class="spark" transform="translate(70 172) scale(.45)"/>
+              <use href="#sparkle" class="spark" transform="translate(150 230) scale(.4)"/>
+              <use href="#sparkle" class="spark" transform="translate(10 150) scale(.4)"/>
+            </g>
           </g>
           <!-- the cupid's flight path -->
           <path class="flight" d="M40 300 C 60 240, 120 250, 130 200 S 170 130, 210 150"/>
@@ -114,6 +179,13 @@
             <use href="#star" class="yellow" transform="translate(268 120) scale(.6)"/>
             <path class="hill" d="M-10 396 Q90 370 180 384 Q270 398 350 372 V470 H-10 Z"/>
             <use href="#flower" class="petal alt" transform="translate(40 420) scale(.7)"/>
+            <g class="night-only">
+              <use href="#moon" transform="translate(140 92) scale(.75)"/>
+              <use href="#sparkle" class="spark" transform="translate(96 108) scale(.5)"/>
+              <use href="#sparkle" class="spark" transform="translate(232 96) scale(.45)"/>
+              <use href="#sparkle" class="spark" transform="translate(290 190) scale(.5)"/>
+              <use href="#sparkle" class="spark" transform="translate(24 214) scale(.4)"/>
+            </g>
           </g>
         </svg>
         <div class="shadow-blob" style="left:22%; bottom:14%; width:56%"></div>
