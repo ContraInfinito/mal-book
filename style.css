@@ -401,6 +401,8 @@ body.show-pages .leaves { visibility: visible; }
 .leaf:not(.flipper) > .page { backface-visibility: visible; }
 .leaf:not(.flipper):not(.is-turned) > .page.back,
 .leaf.is-turned:not(.flipper) > .page.front { display: none; }
+/* only the top sheet of each pile is drawn (refreshPiles in book.js) */
+.leaf.buried { visibility: hidden; }
 
 .page {
   position: absolute;
@@ -466,6 +468,10 @@ body.show-pages .leaves { visibility: visible; }
 .stanza { margin: 0 0 1.3em; }
 .ln { padding-left: 1em; text-indent: -1em; margin-bottom: .5em; }
 .ln:last-child { margin-bottom: 0; }
+/* prose: book paragraphs with a first-line indent (none for the opening one,
+   or where a paragraph carries over from the previous page) */
+.pr { margin: 0 0 .45em; line-height: 1.5; text-indent: 1.4em; hyphens: auto; -webkit-hyphens: auto; }
+.pr.cont, .p-title-wrap + .pr { text-indent: 0; }
 .p-end { margin: .1em 0 .4em; text-align: center; }
 .p-end svg { width: 1em; height: 1em; }
 .deco { display: block; margin: .3em auto 0; max-width: 78%; object-fit: contain; }

@@ -40,6 +40,8 @@
         poem.date = line.replace(/^(date|fecha):\s*/i, "");
       } else if (!poem.stanzas.length && !stanza.length && /^(fondo|background):/i.test(line)) {
         poem.bg = line.replace(/^(fondo|background):\s*/i, "").toLowerCase().replace(/[^a-z-]/g, "");
+      } else if (!poem.stanzas.length && !stanza.length && /^(forma|form):/i.test(line)) {
+        poem.form = line.replace(/^(forma|form):\s*/i, "").toLowerCase();
       } else if (!line.trim()) {
         endStanza();
       } else {
@@ -47,6 +49,12 @@
       }
     }
     endStanza();
+    // Prose: paragraphs instead of verse lines. Said with "forma: prosa", or
+    // noticed on its own: no verse line runs anywhere near 140 characters.
+    for (const p of out) {
+      const longLine = p.stanzas.some((st) => st.some((l) => l.length > 140));
+      p.prose = /^pros/.test(p.form || "") || (!/^vers/.test(p.form || "") && longLine);
+    }
     return out;
   }
 
@@ -218,6 +226,34 @@
       return e;
     };
 
+    // Prose flows word by word: a paragraph that runs off the page is cut after
+    // the last word that fits and carries on at the top of the next page (with
+    // no first-line indent there, so it reads as the same paragraph).
+    const pourParagraph = (text, newPage) => {
+      let words = text.split(/\s+/).filter(Boolean), cont = false;
+      while (words.length) {
+        const p = el("p", cont ? "pr cont" : "pr", inline(words.join(" ")));
+        box.append(p);
+        if (fits()) return;
+        let lo = 0, hi = words.length - 1; // most words that still fit
+        while (lo < hi) {
+          const mid = (lo + hi + 1) >> 1;
+          p.innerHTML = inline(words.slice(0, mid).join(" "));
+          if (fits()) lo = mid; else hi = mid - 1;
+        }
+        p.innerHTML = inline(words.slice(0, lo).join(" "));
+        // a paragraph never starts with one lonely line at the foot of a page
+        const lonely = lo === 0 || p.offsetHeight < parseFloat(getComputedStyle(p).lineHeight) * 1.5;
+        if (lonely && box.children.length > 1) p.remove();
+        else {
+          if (lo === 0) { lo = 1; p.innerHTML = inline(words[0]); } // never drop a word
+          words = words.slice(lo);
+          cont = true;
+        }
+        newPage();
+      }
+    };
+
     // 1) contents, measured with placeholder numbers to learn how many pages it needs
     const tocEntry = (i, n) =>
       el("a", "toc-entry", `<span class="t">${inline(poems[i].title)}</span><span class="dots"></span><span class="n">${n}</span>`);
@@ -244,17 +280,21 @@
       const title = el("div", "p-title-wrap",
         `<h2 class="p-title">${inline(poem.title)}</h2>` + (poem.date ? `<div class="p-date">${inline(poem.date)}</div>` : ""));
       box.append(title);
-      // keep the title together with the first two lines of the poem
-      const probe = el("div", "stanza", (poem.stanzas[0] || []).slice(0, 2).map((l) => `<div class="ln">${inline(l)}</div>`).join(""));
+      // keep the title together with the first two lines of the piece
+      const probe = poem.prose
+        ? el("p", "pr", inline(poem.stanzas[0].join(" ").split(/\s+/).slice(0, 14).join(" ")))
+        : el("div", "stanza", (poem.stanzas[0] || []).slice(0, 2).map((l) => `<div class="ln">${inline(l)}</div>`).join(""));
       box.append(probe);
       const fitsWithLines = fits();
       probe.remove();
       if (!fitsWithLines && box.children.length > 1) { title.remove(); flush("poem"); box.append(title); }
       poem.page = pages.length;
       if (poem.bg) pageBg = poem.bg;
+      const newPage = () => { flush("poem"); if (poem.bg) pageBg = poem.bg; };
 
-      const scale = verseScale(poem, box);
-      for (const lines of poem.stanzas) {
+      if (poem.prose) for (const lines of poem.stanzas) pourParagraph(lines.join(" "), newPage);
+      const scale = poem.prose ? 1 : verseScale(poem, box);
+      for (const lines of poem.prose ? [] : poem.stanzas) {
         let st = el("div", "stanza");
         box.append(st);
         for (const line of lines) {
@@ -264,8 +304,7 @@
           if (fits()) continue;
           ln.remove();
           if (!st.children.length) st.remove();
-          flush("poem");
-          if (poem.bg) pageBg = poem.bg;
+          newPage();
           st = el("div", "stanza");
           box.append(st);
           st.append(ln);
@@ -350,6 +389,22 @@
     leaf.style.setProperty("--dur", "0ms");
     leaf.style.setProperty("--z", restZ(i, angle < -90));
     leaf.style.setProperty("--a", angle + "deg");
+    refreshPiles();
+  }
+
+  // Only the top sheet of each pile is drawn. Resting sheets lie a fraction of
+  // a pixel apart, and Chrome draws layers that close in page order, which put
+  // the LAST page on top of the right-hand pile. The sheets underneath can't be
+  // seen anyway (the page edges show the thickness). A moving sheet doesn't
+  // count: its flipper stands in for it, so the page beneath shows through.
+  function refreshPiles() {
+    let left = -1, right = -1;
+    leaves.forEach((leaf, i) => {
+      if (leaf._cancel) return;
+      if (leaf._angle < -90) left = i;
+      else if (right < 0) right = i;
+    });
+    leaves.forEach((leaf, i) => leaf.classList.toggle("buried", i !== left && i !== right));
   }
 
   // While a page moves, the real leaf is hidden and a "flipper" takes its place:
@@ -359,7 +414,7 @@
   const MAX_BEND = 7;          // degrees per hinge
   const BEND_PER_SPEED = 0.017; // bend (deg) per deg/s of page speed
 
-  function makeFlipper(i) {
+  function makeFlipper(i, key) {
     const leaf = leaves[i];
     const W = leaf.offsetWidth, sw = W / STRIPS;
     const fl = document.createElement("div");
@@ -378,7 +433,11 @@
       parent.append(strip);
       parent = strip;
     }
-    leavesEl.append(fl);
+    // Sheets settling almost flat together are drawn in page order too, so
+    // insert each flipper where it should end up: a higher key lies on top.
+    fl._key = key;
+    const above = [...leavesEl.children].find((f) => f.classList.contains("flipper") && f._key > key);
+    leavesEl.insertBefore(fl, above || null);
     return fl;
   }
 
@@ -387,7 +446,8 @@
   function animateLeaf(i, path, dur, zLift) {
     const leaf = leaves[i];
     if (leaf._cancel) leaf._cancel();
-    const fl = makeFlipper(i);
+    // landing on the left pile, later pages go on top; on the right, earlier ones
+    const fl = makeFlipper(i, path(1) < -90 ? i : -i);
     fl.style.setProperty("--z", `calc(var(--d) / 2 + ${1.5 + zLift}px)`);
     leaf.style.visibility = "hidden";
     let start = null, prevA = path(0), prevT = null, raf, done = false;
@@ -404,6 +464,7 @@
         resolve();
       };
       leaf._cancel = finish;
+      refreshPiles(); // uncover the sheet beneath this one
       const step = (now) => {
         if (start === null) { start = prevT = now; }
         const p = Math.min(1, (now - start) / dur);
